@@ -253,6 +253,10 @@ fi
 
 echo "refreshed $pipeline_count pipelines at $generated_at"
 
+# Enterprise packages come from the gpuworks-ee project's pipelines; a
+# failure there leaves everything above in place.
+"$(dirname "$0")/refresh-ee.sh" || echo "enterprise package refresh failed" >&2
+
 # Formal releases come from version tags, not master pipelines; a failure there
 # leaves the CI data above already refreshed.
 "$(dirname "$0")/refresh-releases.sh"
