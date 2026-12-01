@@ -22,6 +22,7 @@
       <a href="#features">特性</a>
       <a href="#download">下载</a>
       <a href="#install">安装</a>
+      <a href="#enterprise">企业版</a>
       <a href="#ci">工程状态</a>
       <a href="#faq">常见问题</a>
     </nav>
@@ -257,6 +258,109 @@ gpuworks upgrade --check    # 只看有没有新版，不做任何修改</code><
         <div><strong>昇腾节点</strong><span><code>npu-smi</code>、Docker 与 Ascend runtime 可用；使用匹配 CANN 的推理镜像。</span></div>
         <div><strong>多机推理</strong><span>每台节点配置其他 rank 可达的 direct address，并允许临时 preflight/master 端口通信。</span></div>
       </div>
+    </section>
+
+    <section class="section" id="enterprise">
+      <div class="section-heading">
+        <div><span class="kicker">Enterprise · 授权与高可用</span><h2>企业版</h2></div>
+        <p>企业版是单独构建的 <code>gpuworks</code> 二进制，安装目录、数据目录、服务方式和命令行与开源版相同，多出授权管理与三成员控制面集群。安装包来自 gpuworks-ee 的 CI 构建，mirror1 只同步全部包校验通过的流水线。</p>
+      </div>
+      <div class="release-panel">
+        <div class="release-meta">
+          <span class="channel">EE NIGHTLY</span>
+          <div><strong id="ee-release-id">读取企业版构建…</strong><span id="ee-release-detail">正在核对构建元数据</span></div>
+        </div>
+        <div class="ee-builds" id="ee-builds" aria-live="polite"></div>
+        <div class="checksum-row"><a id="ee-checksum-link" href="#">下载 SHA256SUMS</a><span>发布号格式 <code>&lt;开源提交&gt;-ee.&lt;企业版提交&gt;</code>；升级包已内嵌各平台 agent。</span></div>
+      </div>
+      <aside class="truth-note"><strong>当前状态</strong><p>企业版目前只有 master 的预览构建（nightly），还没有正式版；企业版的发布通道尚未开放，<code>gpuworks upgrade</code> 不带 <code>--archive</code> 和控制台「检查更新」都会被拒绝，升级一律用本地包。新装或升级后平台处于锁定（可查看、不能改动、<code>/v1</code> 不可用），导入授权后立即恢复。</p></aside>
+
+      <ol class="steps">
+        <li>
+          <div class="step-number">1</div>
+          <div class="step-body">
+            <h3>全新安装（单台控制面）</h3>
+            <p>下载升级包与 SHA256SUMS，校验后用包里的 <code>gpuworks</code> 安装，参数与开源版 <code>install</code> 相同：</p>
+            <pre><code id="ee-install-command" data-ee-template="curl -fLO https://gpuworks.zstack.ai/downloads/ee/{id}/gpuworks-ee-{id}-linux-amd64.tar.gz
+curl -fLO https://gpuworks.zstack.ai/downloads/ee/{id}/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gpuworks-ee-{id}-linux-amd64.tar.gz
+sudo ./gpuworks-ee-{id}-linux-amd64/gpuworks install
+# 企业版发布通道未开放：关掉自动检查更新与体验改进上报
+printf 'auto_check_updates: false\nusage_report: false\n' | sudo tee -a /opt/gpuworks/server/server.yaml
+sudo systemctl restart gpuworks">curl -fLO https://gpuworks.zstack.ai/downloads/ee/&lt;发布号&gt;/gpuworks-ee-&lt;发布号&gt;-linux-amd64.tar.gz
+curl -fLO https://gpuworks.zstack.ai/downloads/ee/&lt;发布号&gt;/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gpuworks-ee-&lt;发布号&gt;-linux-amd64.tar.gz
+sudo ./gpuworks-ee-&lt;发布号&gt;-linux-amd64/gpuworks install
+# 企业版发布通道未开放：关掉自动检查更新与体验改进上报
+printf 'auto_check_updates: false\nusage_report: false\n' | sudo tee -a /opt/gpuworks/server/server.yaml
+sudo systemctl restart gpuworks</code><button class="copy-button" data-copy="ee-install-command">复制</button></pre>
+            <p class="step-note">企业版的 <code>install</code> 在启动服务前写入 systemd drop-in <code>/etc/systemd/system/gpuworks.service.d/license-host-identity.conf</code>，每次启动前以 root 读取主机指纹（DMI、machine-id、根分区 UUID）。装好后在控制台右上角账户菜单「管理授权」导出申请码，拿到授权文件后在同一页导入。</p>
+          </div>
+        </li>
+        <li>
+          <div class="step-number">2</div>
+          <div class="step-body">
+            <h3>从开源版切换到企业版</h3>
+            <p><strong>先做冷备份</strong>：企业版启动时会升级数据库结构，回滚到开源版只能恢复冷备份，<code>upgrade</code> 自带的备份不够用。以下按默认安装目录、数据目录 <code>$GW/data</code> 与 systemd 服务写：</p>
+            <pre><code id="ee-switch-command" data-ee-template="GW=/opt/gpuworks/server
+# 1. 冷备份（停服期间节点断开，服务恢复后自动重连）
+sudo systemctl stop gpuworks
+sudo tar -czf /root/gpuworks-pre-ee-$(date +%Y%m%d-%H%M%S).tgz \
+  --exclude=data/images --exclude=data/catalog-packages -C $GW gpuworks server.yaml data
+sudo systemctl start gpuworks
+# 2. 换成企业版二进制（旧版 upgrade --help 里没有 allow-edition-change 时去掉该参数）
+sudo $GW/gpuworks upgrade --archive gpuworks-ee-{id}-linux-amd64.tar.gz --allow-edition-change
+# 3. 用新的企业版二进制补跑 install：写入主机标识 drop-in 并重启服务，数据与账号不动
+sudo $GW/gpuworks install --dir $GW">GW=/opt/gpuworks/server
+# 1. 冷备份（停服期间节点断开，服务恢复后自动重连）
+sudo systemctl stop gpuworks
+sudo tar -czf /root/gpuworks-pre-ee-$(date +%Y%m%d-%H%M%S).tgz \
+  --exclude=data/images --exclude=data/catalog-packages -C $GW gpuworks server.yaml data
+sudo systemctl start gpuworks
+# 2. 换成企业版二进制（旧版 upgrade --help 里没有 allow-edition-change 时去掉该参数）
+sudo $GW/gpuworks upgrade --archive gpuworks-ee-&lt;发布号&gt;-linux-amd64.tar.gz --allow-edition-change
+# 3. 用新的企业版二进制补跑 install：写入主机标识 drop-in 并重启服务，数据与账号不动
+sudo $GW/gpuworks install --dir $GW</code><button class="copy-button" data-copy="ee-switch-command">复制</button></pre>
+            <p class="step-note">同样在 <code>server.yaml</code> 里加上 <code>auto_check_updates: false</code> 与 <code>usage_report: false</code>。先补跑 <code>install</code> 再导出申请码，否则申请码里的主机指纹缺 DMI 项。控制面升级不会更新 agent：在「计算节点」勾选节点「批量升级 Agent」，多机推理节点逐台升级。回滚到开源版：先删除上面的 drop-in 并 <code>systemctl daemon-reload</code>，停服后恢复冷备份。</p>
+          </div>
+        </li>
+        <li>
+          <div class="step-number">3</div>
+          <div class="step-body">
+            <h3>企业版之间升级</h3>
+            <p>只用本地升级包。升级会备份、停服、替换二进制并探活，失败自动回滚；企业版执行的升级会先重写 drop-in，不需要再跑 <code>install</code>：</p>
+            <pre><code id="ee-upgrade-command" data-ee-template="sudo /opt/gpuworks/server/gpuworks upgrade --archive gpuworks-ee-{id}-linux-amd64.tar.gz">sudo /opt/gpuworks/server/gpuworks upgrade --archive gpuworks-ee-&lt;发布号&gt;-linux-amd64.tar.gz</code><button class="copy-button" data-copy="ee-upgrade-command">复制</button></pre>
+            <p class="step-note">也可在控制台「设置 → 通用 → 版本与更新 → 服务端」上传升级包。<strong>单机升级不检查授权</strong>：没有授权计入的安装升级后会被锁定，升级前先在「管理授权」确认状态为已授权，或用新包里的程序检查：<code>./gpuworks-ee-&lt;发布号&gt;-linux-amd64/gpuworks license-readiness --url http://127.0.0.1:8800 --token-file admin.token</code>。</p>
+          </div>
+        </li>
+        <li>
+          <div class="step-number">4</div>
+          <div class="step-body">
+            <h3>三成员高可用控制面</h3>
+            <p>升级包不含集群运行时；集群用<strong>集群包</strong>（仅 Linux amd64），里面是带集群运行时的 <code>gpuworks</code> 与数据库辅助程序 <code>gpuworks-dqlite</code>，两者必须成对使用。在一台能免密 SSH（且免密 sudo）到三台主机的管理机上：</p>
+            <pre><code id="ee-cluster-command" data-ee-template="curl -fLO https://gpuworks.zstack.ai/downloads/ee/{id}/gpuworks-ee-cluster-{id}-linux-amd64.tar.gz
+curl -fLO https://gpuworks.zstack.ai/downloads/ee/{id}/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gpuworks-ee-cluster-{id}-linux-amd64.tar.gz
+cd gpuworks-ee-cluster-{id}-linux-amd64
+./gpuworks cluster install --configure          # 按提问生成 cluster.yaml（三个节点的 IPv4 与 SSH）
+./gpuworks cluster check --config cluster.yaml --binary ./gpuworks
+./gpuworks cluster install --config cluster.yaml --binary ./gpuworks \
+  --database-helper ./gpuworks-dqlite --password-file admin-password">curl -fLO https://gpuworks.zstack.ai/downloads/ee/&lt;发布号&gt;/gpuworks-ee-cluster-&lt;发布号&gt;-linux-amd64.tar.gz
+curl -fLO https://gpuworks.zstack.ai/downloads/ee/&lt;发布号&gt;/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gpuworks-ee-cluster-&lt;发布号&gt;-linux-amd64.tar.gz
+cd gpuworks-ee-cluster-&lt;发布号&gt;-linux-amd64
+./gpuworks cluster install --configure          # 按提问生成 cluster.yaml（三个节点的 IPv4 与 SSH）
+./gpuworks cluster check --config cluster.yaml --binary ./gpuworks
+./gpuworks cluster install --config cluster.yaml --binary ./gpuworks \
+  --database-helper ./gpuworks-dqlite --password-file admin-password</code><button class="copy-button" data-copy="ee-cluster-command">复制</button></pre>
+            <p class="step-note">三台主机的安装目录必须不存在，端口 8800 / 9443 / 9001 / 9002 空闲并互通；<code>admin-password</code> 是权限 600、至少 8 字节的单行文件。入口用已有的高可用负载均衡或 keepalived VIP（二选一），健康检查用 <code>/api/v1/readyz</code>，必须原样透传 <code>/api/v1/agent/connect</code> 的 WebSocket。装好后用 <code>gpuworks cluster-status --data /opt/gpuworks/server/data</code> 或控制台「设置 → 高可用」查看状态，再导入授权。升级集群用新的集群包：<code>gpuworks cluster upgrade --config cluster.yaml --package gpuworks-ee-cluster-&lt;发布号&gt;-linux-amd64.tar.gz</code>，逐台替换、数据库主成员最后；不要对成员用单机的 <code>upgrade --archive</code>。</p>
+          </div>
+        </li>
+      </ol>
     </section>
 
     <section class="section ci-section" id="ci">

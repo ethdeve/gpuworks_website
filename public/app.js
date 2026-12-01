@@ -424,12 +424,67 @@ function setupCopyButtons() {
   });
 }
 
+const EE_KIND_LABELS = { upgrade: "升级包", cluster: "集群包" };
+
+function eeFileList(directory, files) {
+  const list = element("ul", "release-files");
+  (files || []).forEach(function (file) {
+    const item = element("li");
+    const anchor = element("a", "release-file");
+    anchor.href = directory + encodeURIComponent(file.name);
+    anchor.title = file.name + "\nSHA-256 " + file.sha256;
+    anchor.append(element("span", null, (EE_KIND_LABELS[file.kind] || file.kind) + " · " +
+      (PLATFORM_LABELS[file.os + "/" + file.arch] || (file.os + " " + file.arch))));
+    anchor.append(element("small", null, formatBytes(Number(file.size)) + " · " + String(file.sha256 || "").slice(0, 12)));
+    item.append(anchor);
+    list.append(item);
+  });
+  return list;
+}
+
+function fillEECommands(releaseId) {
+  document.querySelectorAll("[data-ee-template]").forEach(function (node) {
+    node.textContent = node.getAttribute("data-ee-template").split("{id}").join(releaseId);
+  });
+}
+
+async function loadEE() {
+  const container = document.getElementById("ee-builds");
+  if (!container) return;
+  const response = await fetch("/data/ee.json", { cache: "no-store" });
+  if (response.status === 404) {
+    text("ee-release-id", "企业版：暂无构建");
+    text("ee-release-detail", "gpuworks-ee 还没有打包 job 全部成功的 master 流水线");
+    return;
+  }
+  if (!response.ok) throw new Error("enterprise metadata: " + response.status);
+  const data = await response.json();
+  const latest = data.latest;
+  if (!latest) return;
+  text("ee-release-id", "企业版：构建 " + latest.release_id);
+  let detail = "commit " + shortSha(latest.commit) + " · " + formatDate(latest.build_at) + " · pipeline #" + latest.pipeline_id;
+  if (!latest.cluster) detail += " · 本次没有集群包";
+  text("ee-release-detail", detail + " · 同步于 " + formatDate(data.generated_at));
+  container.textContent = "";
+  container.append(eeFileList(latest.directory, latest.files));
+  const sums = document.getElementById("ee-checksum-link");
+  if (sums) sums.href = latest.checksums;
+  fillEECommands(latest.release_id);
+}
+
 async function refresh() {
   try {
     await loadReleaseLines();
   } catch (error) {
     console.warn(error);
     text("stable-detail", "版本线数据暂不可用，请稍后刷新");
+  }
+  try {
+    await loadEE();
+  } catch (error) {
+    console.warn(error);
+    text("ee-release-id", "企业版数据暂不可用");
+    text("ee-release-detail", "请稍后刷新");
   }
   let release = null;
   try {

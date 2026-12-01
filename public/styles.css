@@ -323,6 +323,9 @@ pre { position: relative; margin: 17px 0; padding: 20px 75px 20px 22px; overflow
 .copy-button { position: absolute; top: 12px; right: 12px; padding: 5px 9px; border: 1px solid #405168; border-radius: 6px; color: #bfcddd; background: #132238; cursor: pointer; }
 .copy-button:hover { color: #fff; border-color: #7aaeff; }
 .step-note { font-size: 13px; }
+.step-body { min-width: 0; }
+.step-body p code { overflow-wrap: anywhere; }
+.ee-builds .release-files { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .requirements { margin-top: 34px; padding: 26px; border-radius: var(--radius); background: var(--soft); }
 .requirements h3 { margin: 0 0 15px; }
 .requirements > div { display: grid; grid-template-columns: 140px 1fr; gap: 15px; padding: 10px 0; border-top: 1px solid #dfe6ee; color: var(--muted); font-size: 14px; }
@@ -393,7 +396,7 @@ footer a:hover { color: #fff; }
   .section, .showcase, .ci-section { padding: 72px 20px; }
   .section-heading { gap: 18px; margin-bottom: 30px; }
   .feature-grid, .download-grid, .ci-summary { grid-template-columns: 1fr; }
-  .release-files { grid-template-columns: 1fr 1fr; }
+  .release-files, .ee-builds .release-files { grid-template-columns: 1fr 1fr; }
   .release-build-head { flex-direction: column; gap: 6px; }
   .gallery-grid { grid-template-columns: 1fr; }
   .gallery-grid figcaption { flex-direction: column; gap: 2px; }
